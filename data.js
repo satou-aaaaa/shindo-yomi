@@ -52,12 +52,21 @@
   const MEDIA = { taikan: "人の体感・行動", okunai: "屋内の様子", okugai: "屋外の様子", mokuzo: "木造の建物", rc: "鉄筋コンクリートの建物", jiban: "地盤・斜面" };
 
   // 選び肢：やさしいは3つ（答えと2つ以上はなれた震度）、ふつうは4つ、むずかしいは4つ（となりの震度を1つ必ず入れる）
+  // 2026-12-25 より前の日の問題は、作ったときのまま（QA の PIN が見張る）。それ以降と練習・とことんは、答えより小さいまちがいの個数を取れる範囲で等しい確率で決める
+  // （ふつうに選ぶと、答えの震度が真ん中あたりなら、いつも選び肢の大きさの真ん中になり「真ん中を選べば当たる」）
+  let rankOn = true;
+  function rankPick(R, a, forced, pool, n) {
+    if (!rankOn) return [...forced, ...pickN(R, pool, n - forced.length)];
+    const need = n - forced.length, lo = shuffle(R, pool.filter((i) => i < a)), hi = shuffle(R, pool.filter((i) => i > a));
+    const min = Math.max(0, need - hi.length), max = Math.min(need, lo.length), r = ri(R, min, max); // 新しく足す分のうち、答えより小さいものの個数
+    return [...forced, ...lo.slice(0, r), ...hi.slice(0, need - r)];
+  }
   function distract(R, a, lv, same) {
     const all = LEVELS.map((_, i) => i).filter((i) => i !== a && !same.includes(i)); // same：解説表で同じ欄（合わせた枠）に入る震度。まちがいの選び肢にしない
-    if (lv === 0) return pickN(R, all.filter((i) => Math.abs(i - a) >= 2), 2);
-    if (lv === 1) return pickN(R, all, 3);
+    if (lv === 0) return rankOn ? rankPick(R, a, [], all.filter((i) => Math.abs(i - a) >= 2), 2) : pickN(R, all.filter((i) => Math.abs(i - a) >= 2), 2);
+    if (lv === 1) return rankOn ? rankPick(R, a, [], all, 3) : pickN(R, all, 3);
     const nb = all.filter((i) => Math.abs(i - a) === 1), rest = all.filter((i) => Math.abs(i - a) >= 2 && Math.abs(i - a) <= 5);
-    return [...pickN(R, nb, 1), ...pickN(R, rest, 2)];
+    return rankOn ? rankPick(R, a, pickN(R, nb, 1), rest, 3) : [...pickN(R, nb, 1), ...pickN(R, rest, 2)];
   }
   // 震度を当てる問題。a：答えの震度の番号、col：解説表の欄、sit：様子の言い方
   function lvl(a, col, sit, same = []) {
@@ -178,6 +187,8 @@
   function make(tag) {
     const [kind] = String(tag).split("|"), k = BY[kind];
     if (!k) return null;
+    const dt = String(tag).match(/\d{4}-\d{2}-\d{2}/);
+    rankOn = !dt || dt[0] >= "2026-12-25";
     const p = k.make(rng(seedOf(tag)), k.lv);
     return { tag, kind, lv: k.lv, name: k.name, look: k.look, key: k.key, why: k.why, grp: k.grp, gwhy: GRP_WHY[k.grp], src: k.src.map((s) => SRC[s]), ...p };
   }
